@@ -1,0 +1,74 @@
+services:
+  telegram-bot:
+    build: ./bot-service
+    container_name: telegram-bot-service
+    env_file:
+      - .env  # Loads BOT_TOKEN and other variables
+    environment:
+      - DATABASE_URL=postgresql://db_user:db_pass@database:5432/bot_db
+      - OLLAMA_URL=http://llm-service:11434
+    depends_on:
+      database:
+        condition: service_healthy
+      llm-service:
+        condition: service_started
+    restart: unless-stopped
+    # The bot service doesn't need GPU access
+    networks:
+      - ai-bot-network
+
+  llm-service:
+    image: ollama/ollama:latest
+    container_name: ollama-llm-service
+    # This is the crucial part: Grant GPU access to this container only
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    # Ollama needs to be accessible from the bot container
+    ports:
+      - "11434:11434"
+    # Persist downloaded models in a volume
+    environment:
+      - OLLAMA_DEBUG=3
+    volumes:
+#      - ollama_data:/root/.ollama
+      - ./ollama-data:/root/.ollama  # Local folder for models
+    restart: unless-stopped
+    networks:
+      - ai-bot-network
+
+  database:
+    image: postgres:15-alpine
+    container_name: postgres-db
+    environment:
+      - POSTGRES_DB=bot_db
+      - POSTGRES_USER=db_user
+      - POSTGRES_PASSWORD=db_pass
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U db_user -d bot_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    ports:
+      - "5432:5432"
+    # Persist database data
+    volumes:
+#      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-data:/var/lib/postgresql/data  # Local folder for DB
+    restart: unless-stopped
+    networks:
+      - ai-bot-network
+
+# Define volumes and network
+#volumes:
+#  ollama_data:
+#  postgres_data:
+
+networks:
+  ai-bot-network:
+    driver: bridge

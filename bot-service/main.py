@@ -1,0 +1,56 @@
+import logging
+
+from telegram import Update
+from telegram.ext import Application
+
+from config import Config
+from services.database import init_database
+from handlers.commands import (
+    start_command, help_command, about_command, clear_command
+)
+from handlers.messages import handle_message
+from handlers.errors import error_handler
+from telegram.ext import CommandHandler, MessageHandler, filters
+from handlers.companions import (
+    companions_command, 
+    set_companion_command, 
+    myprofile_command
+)
+
+def main():
+    """Main function to set up and run the bot."""
+    # Set up logging
+    logging.basicConfig(
+        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        level=logging.DEBUG
+    )
+    
+    # Initialize the PostgreSQL database
+    init_database()
+    
+    # Create the Application
+    application = Application.builder().token(Config.BOT_TOKEN).build()
+
+    # Register the error handler
+    application.add_error_handler(error_handler)
+
+    # Register command handlers
+    application.add_handler(CommandHandler("start", start_command))
+    application.add_handler(CommandHandler("help", help_command))
+    application.add_handler(CommandHandler("about", about_command))
+    application.add_handler(CommandHandler("clear", clear_command))
+
+    # Register companion command handlers
+    application.add_handler(CommandHandler("companions", companions_command))
+    application.add_handler(CommandHandler("setcompanion", set_companion_command))
+    application.add_handler(CommandHandler("myprofile", myprofile_command))
+    
+    # Message handler (for non-command text)
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    
+    # Start the Bot
+    logging.info("Starting bot...")
+    application.run_polling(allowed_updates=Update.ALL_TYPES)
+
+if __name__ == '__main__':
+    main()

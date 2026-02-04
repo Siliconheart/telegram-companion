@@ -205,3 +205,9 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Custom for project
+ollama-data/
+postgres-data/
+*.gguf
+*.safetenzors

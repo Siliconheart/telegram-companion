@@ -30,13 +30,12 @@ async def about_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /about command."""
     about_text = (
         "🧠 *AI Companion Bot*\n\n"
-        "• *Version:* 0.1.3 (Local Edition)\n"
-        "• *Architecture:* Runs entirely on local hardware\n"
+        "• *Version:* 1.0 (Local Edition)\n"
+        "• *Architecture:* Runs entirely on your hardware\n"
         "• *Model:* Custom GGUF via Ollama\n"
         "• *Memory:* PostgreSQL database\n"
         "• *Source:* Private/local deployment\n\n"
         "This bot processes all conversations locally without any cloud connections."
-        "This bot can store your inputs in database - think before posting senstive information."
     )
     await update.message.reply_text(about_text, parse_mode='Markdown')
 

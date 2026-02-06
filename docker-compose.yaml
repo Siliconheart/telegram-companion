@@ -7,10 +7,18 @@ services:
     environment:
       - DATABASE_URL=postgresql://db_user:db_pass@database:5432/bot_db
       - OLLAMA_URL=http://llm-service:11434
+      - TTS_SERVICE_URL=http://tts-service:8000  # NEW
+      - VOICE_ENABLED=true  # NEW - toggle feature
+    volumes:
+      - ./shared-audio-data:/app/shared_audio  # Mount volume
     depends_on:
+#     - llm-service
+#     - database
       database:
         condition: service_healthy
       llm-service:
+        condition: service_started
+      tts-service:
         condition: service_started
     restart: unless-stopped
     # The bot service doesn't need GPU access
@@ -37,6 +45,28 @@ services:
     volumes:
 #      - ollama_data:/root/.ollama
       - ./ollama-data:/root/.ollama  # Local folder for models
+    restart: unless-stopped
+    networks:
+      - ai-bot-network
+
+  tts-service:  # NEW SERVICE
+    build: ./tts-service
+    container_name: xtts-service
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1  # Share GPU with LLM
+              capabilities: [gpu]
+    ports:
+      - "8000:8000"
+    environment:
+      - COQUI_TOS_AGREED=1
+      - CUDA_VISIBLE_DEVICES=0
+    volumes:
+      - ./tts-cache:/root/.local/share/tts  # Cache models
+      - ./shared-audio-data:/app/shared_audio  # Mount volume
     restart: unless-stopped
     networks:
       - ai-bot-network
@@ -68,6 +98,7 @@ services:
 #volumes:
 #  ollama_data:
 #  postgres_data:
+#  tts-cache
 
 networks:
   ai-bot-network:

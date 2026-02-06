@@ -1,5 +1,7 @@
 import logging
 import asyncio
+import os
+from services.tts_client import tts_client
 from telegram import Update
 from telegram.ext import ContextTypes
 
@@ -27,12 +29,13 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 #        telegram_bio=getattr(user, 'bio', None)  # bio might not be available
     )
     
-    # 2. Get user profile with companion info
+    # 2. Get user profile with companion info and history
     from services.database import get_or_create_user_profile
     user_profile = get_or_create_user_profile(user.id)
-    
-    # 3. Get conversation history
     history = user_profile.get('history', [])
+
+    # 3. Get user's preferred language for TTS
+    user_language = user_profile.get('telegram_language', 'en')
     
     # 4. Build personalized system prompt from companion info
     system_prompt = build_companion_prompt(user_profile)
@@ -63,8 +66,54 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     from services.database import save_user_history
     save_user_history(user.id, history)
     
-    # 9. Send response
-    await _send_response(update, ai_response)
+    # 9. Send response - WITH VOICE if enabled and successful
+    if tts_client.enabled and not ai_response.startswith("[BOT]"):
+        await _send_voice_response(update, ai_response, user_language)
+    else:
+        await _send_text_response(update, ai_response)
+
+async def _send_voice_response(update: Update, text: str, language: str):
+    """Send response as voice message."""
+    try:
+        # Generate speech
+        audio_path = await tts_client.synthesize(text, language)
+        
+        if audio_path and os.path.exists(audio_path):
+            # Send voice message
+            with open(audio_path, 'rb') as audio_file:
+                await update.message.reply_voice(
+                    voice=audio_file,
+                    caption="🎤 " + text[:100] + ("..." if len(text) > 100 else "")
+                )
+            
+            # Clean up temporary file
+            os.unlink(audio_path)
+            logging.info("Voice message sent successfully")
+        else:
+            # Fallback to text
+            logging.warning("TTS failed, falling back to text")
+            await _send_text_response(update, text)
+            
+    except Exception as e:
+        logging.error(f"Error sending voice: {e}")
+        await _send_text_response(update, text)
+
+async def _send_text_response(update: Update, text: str):
+    """Send response as text (with splitting if needed)."""
+    from utils.message_splitter import split_long_message
+    
+    message_chunks = split_long_message(text)
+    
+    if len(message_chunks) > 1:
+        first_message = f"{message_chunks[0]}\n\n[Message continues...]"
+        await update.message.reply_text(first_message)
+        
+        for i, chunk in enumerate(message_chunks[1:], 2):
+            await asyncio.sleep(0.5)
+            chunk_msg = f"[Part {i}/{len(message_chunks)}]\n{chunk}"
+            await update.message.reply_text(chunk_msg)
+    else:
+        await update.message.reply_text(text)
 
 def build_companion_prompt(user_profile: dict) -> str:
     """Build system prompt from companion profile."""

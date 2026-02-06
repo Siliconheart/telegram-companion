@@ -12,9 +12,14 @@ from handlers.messages import handle_message
 from handlers.errors import error_handler
 from telegram.ext import CommandHandler, MessageHandler, filters
 from handlers.companions import (
-    companions_command, 
-    set_companion_command, 
+    companions_command,
+    set_companion_command,
     myprofile_command
+)
+from handlers.voice_commands import (
+    voice_toggle_command,
+    voice_test_command,
+    voice_lang_command
 )
 
 def main():
@@ -44,6 +49,11 @@ def main():
     application.add_handler(CommandHandler("companions", companions_command))
     application.add_handler(CommandHandler("setcompanion", set_companion_command))
     application.add_handler(CommandHandler("myprofile", myprofile_command))
+
+    # Voice command handlers:
+    application.add_handler(CommandHandler("voicetoggle", voice_toggle_command))
+    application.add_handler(CommandHandler("voicetest", voice_test_command))
+    application.add_handler(CommandHandler("voicelang", voice_lang_command))
     
     # Message handler (for non-command text)
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))

@@ -20,6 +20,6 @@ class Config:
     MODEL_NAME = os.getenv('MODEL_NAME', 'llama3.1:8b')
     
     # Voice settings (for future voice implementation)
-    TTS_SERVICE_URL = os.getenv('TTS_SERVICE_URL', 'http://tts-service:5000')
-    DEFAULT_VOICE = os.getenv('DEFAULT_VOICE', 'nova')
+    TTS_SERVICE_URL = os.getenv('TTS_SERVICE_URL', 'http://tts-service:8000')
+    DEFAULT_VOICE_LANGUAGE = os.getenv('DEFAULT_VOICE_LANGUAGE', 'en')
     VOICE_ENABLED = os.getenv('VOICE_ENABLED', 'false').lower() == 'true'

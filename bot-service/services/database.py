@@ -164,28 +164,26 @@ def get_or_create_user_profile(user_id: int, user_data: dict = None) -> dict:
 
 # services/database.py - Update update_user_telegram_info
 async def update_user_telegram_info(bot, user_id: int, user: User = None, **kwargs):
-    """Update user's Telegram info, fetching bio if available."""
+    """Update user's Telegram info WITHOUT overwriting language preference."""
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
-            # Try to get user bio from Telegram API
-            bio = None
-            if bot and user_id:
-                try:
-                    # Use bot.get_chat to get full user info including bio
-                    chat = await bot.get_chat(user_id)
-                    bio = chat.bio if hasattr(chat, 'bio') else None
-                except Exception as e:
-                    logging.warning(f"Could not fetch bio for user {user_id}: {e}")
+            # First, get current user preferences
+            cur.execute("""
+                SELECT telegram_language FROM user_context WHERE user_id = %s;
+            """, (user_id,))
+            current = cur.fetchone()
+            current_lang = current['telegram_language'] if current else None
             
-            # Prepare updates
+            # Prepare updates - DON'T override existing language preference
             updates = {}
-            if bio:
-                updates['telegram_bio'] = bio
             
-            # Add other fields
-            if user and user.language_code:
+            # Only set language if it's not already set
+            if user and user.language_code and not current_lang:
                 updates['telegram_language'] = user.language_code
+                logging.info(f"Setting initial language for user {user_id}: {user.language_code}")
+            
+            # Always update other user info
             if user and user.username:
                 updates['telegram_username'] = user.username
             if user and user.first_name:
@@ -193,15 +191,25 @@ async def update_user_telegram_info(bot, user_id: int, user: User = None, **kwar
             if user and user.last_name:
                 updates['telegram_last_name'] = user.last_name
             
+            # Try to get bio
+            if bot and user_id:
+                try:
+                    chat = await bot.get_chat(user_id)
+                    if hasattr(chat, 'bio') and chat.bio:
+                        updates['telegram_bio'] = chat.bio
+                except Exception as e:
+                    logging.debug(f"Could not fetch bio: {e}")
+            
             # Add any explicit kwargs
             for k, v in kwargs.items():
                 if v is not None:
                     updates[k] = v
             
             if not updates:
+                logging.debug(f"No updates for user {user_id}")
                 return
             
-            # Build and execute update
+            # Build and execute update query
             set_clause = ', '.join([f"{k} = %s" for k in updates.keys()])
             values = list(updates.values()) + [user_id]
             
@@ -211,10 +219,11 @@ async def update_user_telegram_info(bot, user_id: int, user: User = None, **kwar
                 WHERE user_id = %s;
             """, values)
             conn.commit()
-            logging.info(f"Updated user info for {user_id}, bio: {'Yes' if bio else 'No'}")
+            
+            logging.info(f"Updated user info for {user_id}. Fields: {list(updates.keys())}")
             
     except Exception as e:
-        logging.error(f"Error updating user info for {user_id}: {e}")
+        logging.error(f"Error updating user info for {user_id}: {e}", exc_info=True)
     finally:
         conn.close()
 
@@ -242,5 +251,32 @@ def get_available_companions(language: str = None) -> list:
             else:
                 cur.execute("SELECT * FROM companion_profiles ORDER BY language, id;")
             return cur.fetchall()
+    finally:
+        conn.close()
+
+# functions to get/set user language
+def get_user_language(user_id: int) -> str:
+    """Get user's preferred language from database."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT telegram_language FROM user_context WHERE user_id = %s;", (user_id,))
+            result = cur.fetchone()
+            return result['telegram_language'] if result and result['telegram_language'] else None
+    finally:
+        conn.close()
+
+def set_user_language(user_id: int, language: str):
+    """Set user's preferred language in database."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO user_context (user_id, telegram_language)
+                VALUES (%s, %s)
+                ON CONFLICT (user_id) DO UPDATE
+                SET telegram_language = EXCLUDED.telegram_language, updated_at = CURRENT_TIMESTAMP;
+            """, (user_id, language))
+            conn.commit()
     finally:
         conn.close()

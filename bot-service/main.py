@@ -9,6 +9,7 @@ from handlers.commands import (
     start_command, help_command, about_command, clear_command
 )
 from handlers.messages import handle_message
+from handlers.commands import language_command
 from handlers.errors import error_handler
 from telegram.ext import CommandHandler, MessageHandler, filters
 from handlers.companions import (
@@ -55,6 +56,9 @@ def main():
     application.add_handler(CommandHandler("voicetest", voice_test_command))
     application.add_handler(CommandHandler("voicelang", voice_lang_command))
     
+    # Register language command
+    application.add_handler(CommandHandler("language", language_command))
+
     # Message handler (for non-command text)
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
     

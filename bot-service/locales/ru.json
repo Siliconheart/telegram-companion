@@ -1,0 +1,38 @@
+{
+    "commands": {
+        "start": {
+            "welcome": "[BOT] Привет, {user_name}! 👋\n\nЯ буду твоим собеседником, могу поговорить на любые темы.\nПросто отправь мне сообщение, и я отвечу!\n\nЯ помню нашу переписку.\nИспользуй /help чтобы увидеть все команды."
+        },
+        "help": {
+            "text": "🤖 *Доступные команды:*\n\n*/start* - Приветствие и информация\n*/help* - Показать это сообщение\n*/clear* - Очистить историю и начать заново\n*/about* - Информация о боте\n\nПросто отправь мне обычное сообщение чтобы поболтать!"
+        },
+        "about": {
+            "text": "🧠 *AI Компаньон Бот*\n\n• *Версия:* 1.0 (Локальная)\n• *Архитектура:* Полностью на вашем железе\n• *Модель:* GGUF через Ollama\n• *Память:* PostgreSQL база данных\n• *Исходный код:* Приватное развертывание\n\nЭтот бот обрабатывает все разговоры локально, без облачных сервисов."
+        },
+        "clear": {
+            "success": "🧹 *История очищена!* \n\nПривет, {user_name}, я забыл наш предыдущий разговор.\nГотов к новому общению! О чём поговорим?",
+            "error": "Извините, произошла ошибка при очистке истории. Пожалуйста, попробуйте снова."
+        }
+    },
+    "errors": {
+        "general": "Извините, произошла ошибка при обработке команды. Пожалуйста, попробуйте снова.",
+        "not_found": "Команда не найдена.",
+        "timeout": "Время ожидания истекло. Пожалуйста, попробуйте снова."
+    },
+    "system_prompts": {
+        "olddefault": "You are a fun, engaging AI companion named {companion_name}. {personality}\n\nYou should respond like a real person having a chat - be natural, use occasional emojis 😊, ask follow-up questions, and share interesting thoughts. Avoid formal or robotic language.\n\nYou're talking to a user who speaks {user_language}. Respond in {user_language}.\n\nKeep responses relatively concise (a few sentences typically).",
+        "russian": "Вы - увлекательный собеседник по имени {companion_name}. {personality}\n\nВы должны отвечать как реальный человек в дружеской беседе - будьте естественны, используйте иногда эмодзи 😊, задавайте уточняющие вопросы, делитесь интересными мыслями. Избегайте формального или роботизированного языка.\n\nВы общаетесь с пользователем, который говорит на {user_language}. Отвечайте на {user_language}.\n\nСтарайтесь отвечать кратко (обычно несколько предложений).",
+        "default": "Ты - {companion_name}.\n\nО твоём характере: {characteristics}\n\nТвой стиль общения: {communication_style}\n\nВажные правила: Никогда не используй эти фразы: {forbidden_phrases}\n\nТы общаешься с: {user_info}\n\nОтвечай естественно как {companion_name}, сохраняя свой характер:",
+        "short": "Ты - {companion_name}, {characteristics}. {communication_style} Избегай: {forbidden_phrases}. Собеседник: {user_info}. Будь собой:"
+    },
+    "voice": {
+        "enabled": "🎤 Голосовые ответы включены!",
+        "disabled": "🎤 Голосовые ответы отключены.",
+        "processing": "Генерирую голосовой ответ...",
+        "failed": "Не удалось создать голосовой ответ. Отправляю текстом."
+    },
+    "messages": {
+        "continues": "Продолжу в следующем сообщении...",
+        "part": "Часть {current}/{total}"
+    }
+}

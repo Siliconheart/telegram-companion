@@ -27,6 +27,7 @@ COPY handlers/ ./handlers/
 COPY services/ ./services/
 COPY utils/ ./utils/
 COPY models/ ./models/
+COPY locales/ ./locales/
 COPY migrations/ ./migrations/
 
 CMD ["python", "main.py"]

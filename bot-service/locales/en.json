@@ -28,8 +28,13 @@
     "voice": {
         "enabled": "🎤 Voice responses enabled!",
         "disabled": "🎤 Voice responses disabled.",
-        "processing": "Generating voice response...",
-        "failed": "Could not generate voice response. Sending as text instead."
+        "processing": "🎤 Processing your voice message...",
+        "transcribing": "📝 Transcribing your voice...",
+        "no_speech": "🎤 I couldn't detect any speech in your voice message. Please try again.",
+        "failed": "🎤 Sorry, I couldn't process your voice message. Please try again or send text.",
+        "success": "✅ Voice message processed!",
+        "oldprocessing": "Generating voice response...",
+        "oldfailed": "Could not generate voice response. Sending as text instead."
     },
     "messages": {
         "continues": "Message continues...",

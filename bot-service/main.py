@@ -6,9 +6,9 @@ from telegram.ext import Application
 from config import Config
 from services.database import init_database
 from handlers.commands import (
-    start_command, help_command, about_command, clear_command
+    start_command, help_command, about_command, clear_command, language_command
 )
-from handlers.messages import handle_message
+from handlers.messages import handle_message, handle_voice
 from handlers.commands import language_command
 from handlers.errors import error_handler
 from telegram.ext import CommandHandler, MessageHandler, filters
@@ -45,6 +45,7 @@ def main():
     application.add_handler(CommandHandler("help", help_command))
     application.add_handler(CommandHandler("about", about_command))
     application.add_handler(CommandHandler("clear", clear_command))
+    application.add_handler(CommandHandler("language", language_command))
 
     # Register companion command handlers
     application.add_handler(CommandHandler("companions", companions_command))
@@ -61,6 +62,7 @@ def main():
 
     # Message handler (for non-command text)
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    application.add_handler(MessageHandler(filters.VOICE, handle_voice))
     
     # Start the Bot
     logging.info("Starting bot...")

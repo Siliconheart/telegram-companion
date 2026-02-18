@@ -7,7 +7,8 @@ services:
     environment:
       - DATABASE_URL=postgresql://db_user:db_pass@database:5432/bot_db
       - OLLAMA_URL=http://llm-service:11434
-      - TTS_SERVICE_URL=http://tts-service:8000  # NEW
+      - TTS_SERVICE_URL=http://tts-service:8000
+      - STT_SERVICE_URL=http://stt-service:8001
       - VOICE_ENABLED=true  # NEW - toggle feature
     volumes:
       - ./shared-audio-data:/app/shared_audio  # Mount volume
@@ -19,6 +20,8 @@ services:
       llm-service:
         condition: service_started
       tts-service:
+        condition: service_started
+      stt-service:
         condition: service_started
     restart: unless-stopped
     # The bot service doesn't need GPU access
@@ -71,6 +74,27 @@ services:
     networks:
       - ai-bot-network
 
+  stt-service:  # NEW SERVICE
+    build: ./stt-service
+    container_name: whisper-stt-service
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    environment:
+      - WHISPER_MODEL=small  # tiny, base, small, medium, large-v3
+      - STT_DEVICE=cuda       # or "cpu"
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./stt-cache:/app/models  # Cache Whisper models
+    restart: unless-stopped
+    networks:
+      - ai-bot-network
+
   database:
     image: postgres:15-alpine
     container_name: postgres-db
@@ -99,6 +123,7 @@ services:
 #  ollama_data:
 #  postgres_data:
 #  tts-cache
+#  stt-cache
 
 networks:
   ai-bot-network:

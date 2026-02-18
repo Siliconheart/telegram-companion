@@ -19,7 +19,13 @@ class Config:
     # Model to use (must be pulled in the Ollama container)
     MODEL_NAME = os.getenv('MODEL_NAME', 'llama3.1:8b')
     
-    # Voice settings (for future voice implementation)
+    # Voice settings
     TTS_SERVICE_URL = os.getenv('TTS_SERVICE_URL', 'http://tts-service:8000')
     DEFAULT_VOICE_LANGUAGE = os.getenv('DEFAULT_VOICE_LANGUAGE', 'en')
     VOICE_ENABLED = os.getenv('VOICE_ENABLED', 'false').lower() == 'true'
+    
+    # STT Settings
+    STT_SERVICE_URL = os.getenv('STT_SERVICE_URL', 'http://stt-service:8001')
+    WHISPER_MODEL = os.getenv('WHISPER_MODEL', 'small')
+    STT_DEVICE = os.getenv('STT_DEVICE', 'cuda')
+    

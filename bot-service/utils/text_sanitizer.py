@@ -110,7 +110,7 @@ class TextSanitizer:
         text = re.sub(f'[{re.escape(markdown_chars)}]', '', text)
         
         # 6. Normalize unicode (convert accented chars to base form)
-        text = unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode('ascii')
+#        text = unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode('ascii')
         
         # 7. Clean up multiple spaces (but preserve intentional spacing)
         text = ' '.join(text.split())

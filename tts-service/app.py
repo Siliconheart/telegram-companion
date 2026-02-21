@@ -14,146 +14,120 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="TTS Service", version="1.0")
 
-# Check license acceptance
-if not os.environ.get("COQUI_TOS_AGREED"):
-    logger.warning(
-        "⚠️ COQUI_TOS_AGREED environment variable not set.\n"
-        "Add COQUI_TOS_AGREED=1 to accept Coqui's CPML license.\n"
-        "See: https://coqui.ai/cpml"
-    )
-    # You could exit here if strict: sys.exit(1)
-
 # Load XTTS-v2 model
-logger.info("Loading XTTS-v2 model...")
+device = "cuda" if torch.cuda.is_available() else "cpu"
+logger.info(f"Loading XTTS-v2 model on {device.upper()}...")
+
 try:
-    # Check if GPU is available
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    logger.info(f"Using device: {device}")
-    
-    # Initialize TTS with XTTS-v2
+    os.environ["COQUI_TOS_AGREED"] = "1"
     tts = TTS("tts_models/multilingual/multi-dataset/xtts_v2")
-    tts.to(device)  # Move to GPU if available
+    tts.to(device)
     
-    logger.info("✅ XTTS-v2 model loaded successfully")
+    # List of built-in speakers
+    BUILTIN_SPEAKERS = [
+        'Claribel Dervla', 'Daisy Studious', 'Gracie Wise', 'Tammie Ema',
+        'Alison Dietlinde', 'Ana Florence', 'Annmarie Nele', 'Asya Anara',
+        'Brenda Stern', 'Gitta Nikolina', 'Henriette Usha', 'Sofia Hellen',
+        'Tammy Grit', 'Tanja Adelina', 'Vjollca Johnnie', 'Andrew Chipper',
+        'Badr Odhiambo', 'Dionisio Schuyler', 'Royston Min', 'Viktor Eka',
+        'Abrahan Mack', 'Adde Michal', 'Baldur Sanjin', 'Craig Gutsy',
+        'Damien Black', 'Gilberto Mathias', 'Ilkin Urbano', 'Kazuhiko Atallah',
+        'Ludvig Milivoj', 'Suad Qasim', 'Torcull Diarmuid', 'Viktor Menelaos',
+        'Zacharie Aimilios', 'Nova Hogarth', 'Maja Ruoho', 'Uta Obando',
+        'Lidiya Szekeres', 'Chandra MacFarland', 'Szofi Granger', 'Camilla Holmström',
+        'Lilya Stainthorpe', 'Zofija Kendrick', 'Narelle Moon', 'Barbora MacLean',
+        'Alexandra Hisakawa', 'Alma María', 'Rosemary Okafor', 'Ige Behringer',
+        'Filip Traverse', 'Damjan Chapman', 'Wulf Carlevaro', 'Aaron Dreschner',
+        'Kumar Dahl', 'Eugenio Mataracı', 'Ferran Simen', 'Xavier Hayasaka',
+        'Luis Moray', 'Marcos Rudaski'
+    ]
     
-    # Test synthesis
-    test_text = "TTS service is ready."
-    with tempfile.NamedTemporaryFile(suffix='.wav', delete=False) as f:
-        test_path = f.name
-        tts.tts_to_file(text=test_text, file_path=test_path, language="en", speaker="Ana Florence")
-        os.unlink(test_path)
-    logger.info("✅ Test synthesis successful")
+    logger.info(f"✅ XTTS-v2 loaded. Available speakers: {len(BUILTIN_SPEAKERS)}")
     
 except Exception as e:
-    logger.error(f"❌ Failed to load TTS model: {e}")
+    logger.error(f"❌ Failed to load TTS: {e}")
     tts = None
+    BUILTIN_SPEAKERS = []
 
 class TTSRequest(BaseModel):
     text: str
     language: str = "en"
-    voice: Optional[str] = None  # Path to reference audio for voice cloning
+    voice: Optional[str] = None  # Speaker name
 
 class TTSResponse(BaseModel):
     success: bool
     filename: Optional[str] = None
     error: Optional[str] = None
     language: Optional[str] = None
+    voice_used: Optional[str] = None
 
 @app.post("/synthesize", response_model=TTSResponse)
 async def synthesize_speech(request: TTSRequest):
-    """Convert text to speech."""
+    """Convert text to speech with specified voice."""
     if tts is None:
-        return TTSResponse(
-            success=False, 
-            error="TTS model not loaded. Check COQUI_TOS_AGREED=1 and logs."
-        )
+        return TTSResponse(success=False, error="TTS model not loaded")
     
     try:
-        # Validate text
-        if not request.text or len(request.text.strip()) == 0:
-            return TTSResponse(success=False, error="Empty text")
-        
         # Generate unique filename
-        import uuid
         audio_id = str(uuid.uuid4())
         filename = f"{audio_id}.wav"
-        
-        # Path INSIDE the shared volume (both containers see this same path)
         shared_file_path = f"/app/shared_audio/{filename}"
         
-        # Map language codes to XTTS language codes
+        # Map language codes
         lang_map = {
-            'en': 'en',
-            'ru': 'ru',
-            'es': 'es',
-            'fr': 'fr',
-            'de': 'de',
-            'it': 'it',
-            'pt': 'pt',
-            'pl': 'pl',
-            'tr': 'tr',
-            'ar': 'ar',
-            'zh-cn': 'zh-cn',
-            'ja': 'ja',
-            'ko': 'ko',
-            'hi': 'hi'
+            'en': 'en', 'ru': 'ru', 'es': 'es', 'fr': 'fr',
+            'de': 'de', 'it': 'it', 'pt': 'pt', 'pl': 'pl',
+            'tr': 'tr', 'ar': 'ar', 'zh-cn': 'zh-cn',
+            'ja': 'ja', 'ko': 'ko', 'hi': 'hi'
         }
-        
         target_lang = lang_map.get(request.language.lower(), 'en')
         
-        logger.info(f"🎤 Synthesizing: '{request.text[:50]}...' in {target_lang}")
+        # Select voice
+        speaker = request.voice if request.voice else "Ana Florence"
+        
+        logger.info(f"🎤 Synthesizing with voice '{speaker}' in {target_lang}: {request.text[:50]}...")
         
         # Generate speech
         tts.tts_to_file(
             text=request.text,
-            speaker="Ana Florence",  # Built-in speaker
-            # speaker_wav=request.voice,  # None for default voice
+            speaker=speaker,
             language=target_lang,
-            file_path=shared_file_path,  # Write directly to shared location
+            file_path=shared_file_path,
             split_sentences=True
         )
         
-        logger.info(f"✅ Audio generated: {shared_file_path} ({os.path.getsize(shared_file_path)} bytes)")
-
+        logger.info(f"✅ Audio generated: {filename}")
         return TTSResponse(
             success=True,
-            filename=filename,  # Just the filename, not full path
-#            audio_path=output_path,
-            language=target_lang
+            filename=filename,
+            language=target_lang,
+            voice_used=speaker
         )
         
     except Exception as e:
-        logger.error(f"❌ TTS synthesis failed: {e}", exc_info=True)
+        logger.error(f"❌ TTS synthesis failed: {e}")
         return TTSResponse(success=False, error=str(e))
+
+@app.get("/voices")
+async def list_voices():
+    """List all available voices."""
+    return {
+        "success": True,
+        "voices": BUILTIN_SPEAKERS,
+        "count": len(BUILTIN_SPEAKERS),
+        "default": "Ana Florence"
+    }
 
 @app.get("/health")
 async def health_check():
     """Health check endpoint."""
-    gpu_info = "none"
-    if torch.cuda.is_available():
-        gpu_info = f"{torch.cuda.get_device_name(0)} ({torch.cuda.get_device_properties(0).total_memory / 1e9:.1f}GB)"
-    
     return {
-        "status": "healthy" if tts is not None else "unhealthy",
-        "model_loaded": tts is not None,
-        "device": "cuda" if torch.cuda.is_available() else "cpu",
-        "gpu_info": gpu_info,
-        "license_accepted": bool(os.environ.get("COQUI_TOS_AGREED")),
+        "status": "healthy" if tts else "unhealthy",
+        "device": device,
+        "voices_loaded": len(BUILTIN_SPEAKERS) if tts else 0,
         "model": "XTTS-v2"
     }
 
-@app.get("/voices")
-async def list_voices():
-    """List available voices/languages."""
-    return {
-        "supported_languages": [
-            "en", "ru", "es", "fr", "de", "it", "pt", "pl", 
-            "tr", "ar", "zh-cn", "ja", "ko", "hi"
-        ],
-        "default_voices": ["default"],
-        "custom_voices": "Provide path to reference audio in 'voice' field",
-        "license": "CPML (accepted via COQUI_TOS_AGREED=1)"
-    }
 
 @app.delete("/cleanup/{filename}")
 async def cleanup_file(filename: str):

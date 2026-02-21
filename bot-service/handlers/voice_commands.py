@@ -2,7 +2,46 @@ from telegram import Update
 from telegram.ext import ContextTypes
 from config import Config
 from services.tts_client import tts_client
+from services.database import get_db_connection
 
+async def list_voices_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """List available voices."""
+    voices = await tts_client.list_voices()
+    
+    if voices and voices.get('voices'):
+        # Group voices by first letter for display
+        voice_list = voices['voices']
+        response = ["🎤 *Available Voices:*\n"]
+        
+        # Show first 20 voices (Telegram message limit)
+        for i, voice in enumerate(voice_list[:20], 1):
+            response.append(f"{i}. {voice}")
+        
+        if len(voice_list) > 20:
+            response.append(f"\n... and {len(voice_list) - 20} more")
+        
+        await update.message.reply_text("\n".join(response), parse_mode='Markdown')
+    else:
+        await update.message.reply_text("❌ Could not fetch voice list.")
+
+async def set_companion_voice_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Set voice for current companion (admin only)."""
+    # This would be an admin command to update companion profiles
+    if not context.args:
+        await update.message.reply_text(
+            "Usage: `/setvoice <companion_id> <voice_name>`\n"
+            "Example: `/setvoice 7 'Damien Black'`",
+            parse_mode='Markdown'
+        )
+        return
+    
+    # This would require admin authentication
+    # For now, just show help
+    await update.message.reply_text(
+        "This command requires admin privileges.\n"
+        "Use /listvoices to see available voices."
+    )
+    
 async def voice_toggle_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Toggle voice responses on/off."""
     Config.VOICE_ENABLED = not Config.VOICE_ENABLED

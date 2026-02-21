@@ -20,7 +20,9 @@ from handlers.companions import (
 from handlers.voice_commands import (
     voice_toggle_command,
     voice_test_command,
-    voice_lang_command
+    voice_lang_command,
+    list_voices_command,
+    set_companion_voice_command
 )
 
 def main():
@@ -56,6 +58,8 @@ def main():
     application.add_handler(CommandHandler("voicetoggle", voice_toggle_command))
     application.add_handler(CommandHandler("voicetest", voice_test_command))
     application.add_handler(CommandHandler("voicelang", voice_lang_command))
+    application.add_handler(CommandHandler("listvoices", list_voices_command))
+    application.add_handler(CommandHandler("setvoice", set_companion_voice_command))
     
     # Register language command
     application.add_handler(CommandHandler("language", language_command))

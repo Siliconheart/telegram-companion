@@ -228,11 +228,17 @@ async def update_user_telegram_info(bot, user_id: int, user: User = None, **kwar
         conn.close()
 
 def get_companion_profile(companion_id: int) -> dict:
-    """Get companion profile by ID."""
+    """Get companion profile by ID including voice settings."""
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM companion_profiles WHERE id = %s;", (companion_id,))
+            cur.execute("""
+                SELECT id, profile_name, language, companion_name, 
+                       characteristics, communication_style, forbidden_phrases,
+                       voice, voice_language
+                FROM companion_profiles
+                WHERE id = %s;
+            """, (companion_id,))
             return cur.fetchone()
     finally:
         conn.close()
@@ -278,5 +284,20 @@ def set_user_language(user_id: int, language: str):
                 SET telegram_language = EXCLUDED.telegram_language, updated_at = CURRENT_TIMESTAMP;
             """, (user_id, language))
             conn.commit()
+    finally:
+        conn.close()
+
+def get_user_companion(user_id: int) -> dict:
+    """Get user's currently selected companion with voice info."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT cp.* 
+                FROM user_context uc
+                JOIN companion_profiles cp ON uc.selected_companion_id = cp.id
+                WHERE uc.user_id = %s;
+            """, (user_id,))
+            return cur.fetchone()
     finally:
         conn.close()

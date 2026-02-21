@@ -2,6 +2,13 @@ FROM python:3.11-slim-bookworm
 
 WORKDIR /app
 
+# Install system dependencies for audio processing
+#RUN apt-get update && apt-get install -y \
+#    ffmpeg \
+#    libsndfile1 \
+#    && rm -rf /var/lib/apt/lists/*
+
+
 # Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
@@ -15,8 +22,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libswresample-dev \
     libavfilter-dev \
     python3-dev \
-    libcuda1 \
-    libnvidia-decode-1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies

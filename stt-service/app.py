@@ -5,29 +5,37 @@ import os
 import tempfile
 import shutil
 from faster_whisper import WhisperModel
+import uuid
+import time
 
 # Configure logging
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="STT Service", version="1.0")
 
 # Load Whisper model
-# Options: tiny, base, small, medium, large-v3
-# small is good balance of speed/accuracy (~2GB VRAM)
 MODEL_SIZE = os.getenv('WHISPER_MODEL', 'small')
-DEVICE = os.getenv('STT_DEVICE', 'cuda')  # "cuda" or "cpu"
+DEVICE = os.getenv('STT_DEVICE', 'cuda')
 COMPUTE_TYPE = "float16" if DEVICE == "cuda" else "int8"
 
 logger.info(f"Loading Whisper {MODEL_SIZE} model on {DEVICE}...")
+model = None
+
 try:
     model = WhisperModel(
         MODEL_SIZE, 
         device=DEVICE, 
         compute_type=COMPUTE_TYPE,
-        download_root="/app/models"  # Cache models
+        download_root="/app/models"#,
+#        cpu_threads=4 if DEVICE == "cpu" else None,
+#        num_workers=1
     )
     logger.info(f"✅ Whisper {MODEL_SIZE} loaded successfully on {DEVICE}")
+    
 except Exception as e:
     logger.error(f"❌ Failed to load Whisper: {e}")
     model = None
@@ -35,76 +43,81 @@ except Exception as e:
 @app.post("/transcribe")
 async def transcribe_audio(
     file: UploadFile = File(...),
-    language: str = None,  # Optional: specify language code (e.g., 'ru', 'en')
-    task: str = "transcribe"  # "transcribe" or "translate"
+    language: str = None,
+    task: str = "transcribe"
 ):
     """
-    Transcribe audio file to text.
-    
-    Args:
-        file: Audio file (Telegram voice message)
-        language: Optional language code (auto-detected if not provided)
-        task: "transcribe" or "translate" (translate to English)
-    
-    Returns:
-        JSON with transcribed text and metadata
+    Transcribe audio file to text without repetitions.
     """
     if model is None:
         raise HTTPException(status_code=503, detail="STT model not loaded")
     
     temp_path = None
+    request_id = str(uuid.uuid4())[:8]
+    
     try:
         # Save uploaded file temporarily
         with tempfile.NamedTemporaryFile(delete=False, suffix='.ogg') as tmp:
             shutil.copyfileobj(file.file, tmp)
             temp_path = tmp.name
         
-        logger.info(f"Processing audio file: {file.filename}, size: {os.path.getsize(temp_path)} bytes")
+        file_size = os.path.getsize(temp_path)
+        logger.info(f"[{request_id}] Processing audio: {file_size} bytes")
         
-        # Transcribe
+        # FIXED PARAMETERS - No repetitions!
         segments, info = model.transcribe(
             temp_path,
             language=language,
             task=task,
-            beam_size=5,
-            best_of=5,
-            temperature=0.0,
-            condition_on_previous_text=True,
-            vad_filter=True,  # Voice Activity Detection
+            beam_size=1,              # Reduced from 5 to 1 - prevents multiple hypotheses
+            best_of=1,                 # Reduced from 5 to 1 - single best hypothesis
+            temperature=0.0,            # Zero temperature = deterministic output
+            condition_on_previous_text=False,  # Prevents repeating previous text
+            vad_filter=True,
             vad_parameters=dict(
                 threshold=0.5,
                 min_speech_duration_ms=250,
-                min_silence_duration_ms=100
-            )
+                min_silence_duration_ms=100,
+                speech_pad_ms=400
+            ),
+            no_speech_threshold=0.6,    # Better silence detection
+            compression_ratio_threshold=2.4,  # Avoids repetitive text
+            log_prob_threshold=-1.0,    # Stricter threshold
         )
         
-        # Collect results
+        # Collect results - with deduplication
+        full_text = []
+        last_text = ""
+        
+        for segment in segments:
+            # Simple deduplication - skip if same as last
+            if segment.text.strip() and segment.text.strip() != last_text:
+                full_text.append(segment.text.strip())
+                last_text = segment.text.strip()
+        
+        # Join with spaces
+        final_text = " ".join(full_text)
+        
+        # Additional cleanup for common repetition patterns
+        import re
+        # Remove repeated phrases (e.g., "hello hello" -> "hello")
+        final_text = re.sub(r'\b(\w+)(?:\s+\1\b)+', r'\1', final_text)
+        
+        logger.info(f"[{request_id}] ✅ Transcribed: {final_text[:100]}...")
+        
         result = {
             "success": True,
-            "text": "",
-            "segments": [],
+            "text": final_text,
             "language": info.language,
             "language_probability": info.language_probability,
-            "duration": info.duration
+            "duration": info.duration,
+            "segments_count": len(full_text)
         }
-        
-        full_text = []
-        for segment in segments:
-            full_text.append(segment.text)
-            result["segments"].append({
-                "start": segment.start,
-                "end": segment.end,
-                "text": segment.text
-            })
-        
-        result["text"] = " ".join(full_text)
-        
-        logger.info(f"✅ Transcribed: {result['text'][:100]}... (lang: {info.language}, prob: {info.language_probability:.2f})")
         
         return JSONResponse(content=result)
         
     except Exception as e:
-        logger.error(f"❌ Transcription failed: {e}")
+        logger.error(f"[{request_id}] ❌ Transcription failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
     
     finally:
@@ -113,23 +126,63 @@ async def transcribe_audio(
             os.unlink(temp_path)
         await file.close()
 
+@app.post("/transcribe_alt")
+async def transcribe_audio_alt(
+    file: UploadFile = File(...),
+    language: str = None
+):
+    """
+    Alternative transcription with different parameters (if needed).
+    """
+    if model is None:
+        raise HTTPException(status_code=503, detail="STT model not loaded")
+    
+    temp_path = None
+    
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix='.ogg') as tmp:
+            shutil.copyfileobj(file.file, tmp)
+            temp_path = tmp.name
+        
+        # Alternative parameters - even more conservative
+        segments, info = model.transcribe(
+            temp_path,
+            language=language,
+            beam_size=1,
+            best_of=1,
+            temperature=0.0,
+            condition_on_previous_text=False,
+            vad_filter=True,
+            no_speech_threshold=0.5,
+            compression_ratio_threshold=2.0,
+            log_prob_threshold=-0.5,
+        )
+        
+        # Simple concatenation
+        text_parts = [segment.text.strip() for segment in segments if segment.text.strip()]
+        final_text = " ".join(text_parts)
+        
+        return JSONResponse(content={
+            "success": True,
+            "text": final_text,
+            "language": info.language,
+            "segments": len(text_parts)
+        })
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.unlink(temp_path)
+        await file.close()
+
 @app.get("/languages")
 async def supported_languages():
-    """Get languages supported by Whisper."""
     return {
         "supported": True,
         "languages": [
-            "en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", 
-            "tr", "pl", "ca", "nl", "ar", "sv", "it", "id", "hi", 
-            "fi", "vi", "he", "uk", "el", "ms", "cs", "ro", "da", 
-            "hu", "ta", "no", "th", "ur", "hr", "bg", "lt", "la", 
-            "mi", "ml", "cy", "sk", "te", "fa", "lv", "bn", "sr", 
-            "az", "sl", "kn", "et", "mk", "br", "eu", "is", "hy", 
-            "ne", "mn", "bs", "kk", "sq", "sw", "gl", "mr", "pa", 
-            "si", "km", "sn", "yo", "so", "af", "oc", "ka", "be", 
-            "tg", "sd", "gu", "am", "yi", "lo", "uz", "fo", "ht", 
-            "ps", "tk", "nn", "mt", "sa", "lb", "my", "bo", "tl", 
-            "mg", "as", "tt", "haw", "ln", "ha", "ba", "jw", "su"
+            "en", "ru", "es", "fr", "de", "it", "pt", "pl", 
+            "tr", "ar", "zh", "ja", "ko", "hi"
         ]
     }
 
@@ -141,6 +194,22 @@ async def health_check():
         "model": MODEL_SIZE,
         "device": DEVICE,
         "model_loaded": model is not None
+    }
+
+@app.get("/debug")
+async def debug_info():
+    """Debug endpoint to check model parameters."""
+    return {
+        "model_size": MODEL_SIZE,
+        "device": DEVICE,
+        "compute_type": COMPUTE_TYPE,
+        "model_loaded": model is not None,
+        "current_params": {
+            "beam_size": 1,
+            "best_of": 1,
+            "temperature": 0.0,
+            "condition_on_previous_text": False
+        }
     }
 
 if __name__ == "__main__":

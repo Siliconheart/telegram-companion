@@ -149,7 +149,7 @@ async def process_user_input(update: Update, context: ContextTypes.DEFAULT_TYPE,
     
     if tts_client.enabled and not ai_response.startswith("[BOT]"):
         tts_language = companion_language if companion_language in ['en', 'ru'] else 'en'
-        await _send_voice_response(update, ai_response, tts_language)
+        await _send_voice_response(update, ai_response, user_profile)
     else:
         await _send_text_response(update, ai_response, user_lang)
 
@@ -182,36 +182,45 @@ def build_companion_prompt(user_profile: dict, language: str = 'en') -> str:
         user_info=user_info
     )
 
-async def _send_voice_response(update: Update, text: str, language: str):
-    """Send response as voice message."""
+async def _send_voice_response(update: Update, text: str, user_profile: dict):
+    """Send response as voice message using companion's voice."""
     try:
-        # SANITIZE the text for TTS!
-        sanitized_text = sanitizer.sanitize_telegram_text(text)
-        # Log if we had to sanitize
+        # Get companion voice settings from profile
+        companion_voice = user_profile.get('voice', 'Ana Florence')
+        companion_language = user_profile.get('voice_language', user_profile.get('language', 'en'))
+        companion_name = user_profile.get('companion_name', 'Nova')
+        
+        # Sanitize text
+        sanitized_text = sanitizer.sanitize_telegram_text(text, companion_language)
+        
         if sanitized_text != text:
-            logging.info(f"Sanitized text for TTS (original length: {len(text)}, sanitized: {len(sanitized_text)})")
-        # Generate speech
-        audio_path = await tts_client.synthesize(sanitized_text, language)
+            logging.info(f"Sanitized text for TTS with voice {companion_voice}")
+        
+        # Generate speech with companion's voice
+        audio_path = await tts_client.synthesize(
+            text=sanitized_text, 
+            voice=companion_voice,
+            language=companion_language
+        )
 
         if audio_path and os.path.exists(audio_path):
-            # Send voice message
+            # Send voice message with caption showing which voice
             with open(audio_path, 'rb') as audio_file:
                 await update.message.reply_voice(
                     voice=audio_file,
-                    caption="🎤 " + text[:100] + ("..." if len(text) > 100 else "")
+                    caption=f"🎤 {companion_name}: " + text[:100] + ("..." if len(text) > 100 else "")
                 )
 
-            # Clean up temporary file
+            # Clean up
             os.unlink(audio_path)
-            logging.info("Voice message sent successfully")
+            logging.info(f"Voice message sent with voice: {companion_voice}")
         else:
-            # Fallback to text
-            logging.warning("TTS failed, falling back to text")
-            await _send_text_response(update, text, language)
+            logging.warning(f"TTS failed for voice {companion_voice}, falling back to text")
+            await _send_text_response(update, text, companion_language)
 
     except Exception as e:
-        logging.error(f"Error sending voice: {e}")
-        await _send_text_response(update, text, language)
+        logging.error(f"Error sending voice with {companion_voice}: {e}")
+        await _send_text_response(update, text, companion_language)
 
 async def _send_text_response(update: Update, text: str, language: str = 'en'):
     """Send response as text (with splitting if needed), using i18n for messages."""
